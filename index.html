@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雜湊挖礦實驗室 · Hash Mining Lab</title>
+<meta name="description" content="純 JS SHA-256 工作量證明挖礦：難度滑桿、即時算力、區塊鏈竄改偵測與 nonce 競賽。">
+<style>
+:root{
+  --bg:#140f08; --bg2:#1d1509; --card:#261b0d; --card2:#32240f;
+  --ink:#fdf3e3; --muted:#c9ab7c; --line:#4a3517;
+  --accent:#f59e0b; --accent2:#fbbf24; --bad:#fb7185; --good:#34d399; --radius:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  background:linear-gradient(180deg,var(--bg),var(--bg2) 340px);color:var(--ink);line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:16px 14px 40px}
+header{padding:22px 4px 8px}
+.eyebrow{letter-spacing:.22em;font-size:.72rem;color:var(--accent);text-transform:uppercase;font-weight:700}
+h1{margin:.15em 0 .2em;font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.15}
+h1 .en{color:var(--muted);font-weight:600;font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--muted);max-width:46em;margin:.3em 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:14px 0;
+  box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card h2{margin:0 0 10px;font-size:1.05rem}
+.card h2 .hint{color:var(--muted);font-size:.8rem;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+label{font-size:.9rem;color:var(--muted)}
+input[type=text],textarea{background:var(--bg2);border:1px solid var(--line);color:var(--ink);
+  border-radius:9px;padding:9px 10px;font-size:1rem}
+input[type=text]{flex:1;min-width:180px}
+textarea{width:100%;min-height:64px;resize:vertical;font-family:inherit}
+input[type=range]{accent-color:var(--accent);width:170px}
+button{background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:9px;
+  padding:9px 14px;font-size:.95rem;cursor:pointer;font-weight:600;transition:transform .08s,background .15s}
+button:hover{background:#3f2d13}button:active{transform:scale(.97)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#2a1a02}
+button:disabled{opacity:.4;cursor:not-allowed}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}
+.hashbox{background:#0d0903;border:1px solid var(--line);border-radius:11px;padding:12px 14px;font-size:.92rem}
+.hashbox .zeros{color:var(--good);font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;text-align:center}
+.stat .v{font-size:1.35rem;font-weight:800;color:var(--accent2)}
+.stat .k{font-size:.78rem;color:var(--muted)}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:700;border:1px solid var(--line)}
+.badge.ok{color:var(--good);border-color:#14532d;background:#052e22}
+.badge.bad{color:var(--bad);border-color:#7f2d3d;background:#2e0a12}
+.chain{display:flex;gap:0;overflow-x:auto;padding:6px 2px 14px;align-items:stretch}
+.block{min-width:250px;max-width:250px;background:var(--bg2);border:2px solid var(--line);border-radius:13px;padding:12px}
+.block.valid{border-color:#14532d}
+.block.invalid{border-color:#7f2d3d;background:#2a0d13}
+.block h3{margin:0 0 6px;font-size:.98rem;display:flex;justify-content:space-between;align-items:center}
+.block .fld{font-size:.8rem;color:var(--muted);margin-top:7px}
+.block .val{font-size:.82rem}
+.link{align-self:center;font-size:1.3rem;color:var(--accent);padding:0 4px;flex:none}
+.block button{padding:5px 9px;font-size:.8rem;margin-top:9px}
+.progress{height:12px;background:#0d0903;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .2s}
+.race{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.race{grid-template-columns:1fr 1fr}}
+.racer{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.racer.winner{border-color:var(--good);box-shadow:0 0 0 2px #14532d}
+.msg{min-height:1.5em;color:var(--accent2);font-weight:600}
+details{color:var(--muted)}summary{cursor:pointer;color:var(--ink);font-weight:700}
+code{background:var(--bg2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.9em}
+footer{color:var(--muted);font-size:.82rem;border-top:1px solid var(--line);margin-top:26px;padding-top:14px}
+.grid2{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:820px){.grid2{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Proof of Work · 工作量證明</div>
+  <h1>雜湊挖礦實驗室<span class="en">HASH MINING LAB</span></h1>
+  <p class="sub">用純 JavaScript 實作的 SHA-256 親手挖礦：不斷換 nonce，直到雜湊值開頭出現足夠多的 0。難度每加一位十六進位 0，預期嘗試次數就乘以 16——這就是比特幣礦工每天在做的事。</p>
+</header>
+
+<section class="card" aria-label="挖礦控制台">
+  <h2>⛏️ 挖礦控制台 <span class="hint">新區塊將接在目前鏈尾之後</span></h2>
+  <div class="row">
+    <label for="txInput">交易資料</label>
+    <input type="text" id="txInput" value="Alice → Bob：3 枚金幣">
+  </div>
+  <div class="row">
+    <label for="diff">難度：開頭 <strong id="diffVal">3</strong> 個十六進位 0（= <span id="diffBits">12</span> bits）</label>
+    <input type="range" id="diff" min="1" max="5" step="1" value="3" aria-label="挖礦難度">
+    <span class="badge" id="expectBadge"></span>
+  </div>
+  <div class="row">
+    <button id="mineBtn" class="primary" type="button">開始挖礦</button>
+    <button id="stopBtn" type="button" disabled>停止</button>
+    <span id="mineStatus" aria-live="polite"></span>
+  </div>
+  <div class="hashbox mono" id="liveHash" aria-live="off">尚未開始：按下「開始挖礦」，即時雜湊會出現在這裡。</div>
+  <div class="stats" style="margin-top:12px">
+    <div class="stat"><div class="v mono" id="stNonce">–</div><div class="k">目前 nonce</div></div>
+    <div class="stat"><div class="v" id="stAttempts">0</div><div class="k">嘗試次數</div></div>
+    <div class="stat"><div class="v" id="stRate">–</div><div class="k">算力 hash/s</div></div>
+    <div class="stat"><div class="v" id="stElapsed">0.0s</div><div class="k">經過時間</div></div>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+</section>
+
+<section class="card" aria-label="區塊鏈">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">區塊鏈</h2>
+    <span>
+      <button id="validateBtn" type="button">重新驗證整條鏈</button>
+      <span id="chainBadge" class="badge ok">鏈有效 ✓</span>
+    </span>
+  </div>
+  <p style="color:var(--muted);margin:8px 0 0">試試「竄改資料」：改掉某個區塊的內容卻不重新挖礦，它的雜湊就立刻對不上被抓到；若想重新挖礦掩蓋，hash 一變，下一塊的 prevHash 就接不上——想造假就得把後面每一塊全部重挖。</p>
+  <div class="chain" id="chainView"></div>
+</section>
+
+<section class="card" aria-label="Nonce 競賽">
+  <h2>🏁 Nonce 競賽 <span class="hint">你 vs 模擬礦工「阿礦」，同一個區塊、不同 nonce 區間，先找到合格雜湊者勝</span></h2>
+  <div class="row">
+    <button id="raceBtn" class="primary" type="button">開始競賽</button>
+    <span id="raceStatus" aria-live="polite">難度沿用上方滑桿（競賽上限 4 個 0）。</span>
+  </div>
+  <div class="race" style="margin-top:12px">
+    <div class="racer" id="racerYou">
+      <strong>🙋 你</strong> <span class="badge" id="youBadge">待命</span>
+      <div class="mono" id="youHash" style="font-size:.8rem;margin-top:8px">nonce –</div>
+      <div class="progress" style="margin-top:8px"><div id="youBar"></div></div>
+      <div style="color:var(--muted);font-size:.85rem;margin-top:6px">已嘗試 <span id="youAttempts">0</span> 次</div>
+    </div>
+    <div class="racer" id="racerOpp">
+      <strong>🤖 阿礦（模擬礦工）</strong> <span class="badge" id="oppBadge">待命</span>
+      <div class="mono" id="oppHash" style="font-size:.8rem;margin-top:8px">nonce –</div>
+      <div class="progress" style="margin-top:8px"><div id="oppBar"></div></div>
+      <div style="color:var(--muted);font-size:.85rem;margin-top:6px">已嘗試 <span id="oppAttempts">0</span> 次</div>
+    </div>
+  </div>
+</section>
+
+<div class="grid2">
+  <section class="card" aria-label="難度調整">
+    <h2>難度調整（Difficulty Adjustment）</h2>
+    <p style="color:var(--muted)">比特幣每 2,016 個區塊檢查一次：若平均出塊比目標 10 分鐘快，就調高難度；太慢就調低，讓出塊速度回到目標。本實驗室的簡化公式：</p>
+    <p><code>新 bits = 目前 bits + log₂(目標時間 ÷ 實際時間)</code>（單次調整夾在 ±2 bits）</p>
+    <div class="row">
+      <label>目前 bits <input type="text" id="adjBits" value="12" style="width:4.5em;flex:none"></label>
+      <label>目標秒數 <input type="text" id="adjTarget" value="10" style="width:4.5em;flex:none"></label>
+      <label>實際平均秒數 <input type="text" id="adjActual" value="2.5" style="width:4.5em;flex:none"></label>
+      <button id="adjBtn" type="button">計算</button>
+    </div>
+    <p id="adjOut" aria-live="polite"></p>
+  </section>
+  <section class="card" aria-label="SHA-256 試算">
+    <h2>SHA-256 試算 <span class="hint">純 JS 實作，與標準向量一致</span></h2>
+    <textarea id="shaInput" aria-label="要雜湊的文字">abc</textarea>
+    <div class="hashbox mono" id="shaOut" style="margin-top:10px"></div>
+    <p style="color:var(--muted);font-size:.88rem">改一個字元，輸出就面目全非（雪崩效應）；但同樣輸入永遠得到同樣輸出——這正是「竄改必被發現」的根基。</p>
+  </section>
+</div>
+
+<footer>
+  <p>免責聲明：本站為教學示範用途的靜態網頁，所有運算皆在本機瀏覽器執行、不蒐集任何資料，也不涉及真實加密貨幣或投資；內容力求正確但不保證無誤。</p>
+  <p>Hash Mining Lab · 純前端單檔實作（SHA-256 為手寫純 JS），無外部相依。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= SHA-256 (pure JS, FIPS 180-4) ================= */
+var SHA256_K=[
+0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function utf8Bytes(str){
+  var bytes=[];
+  for(var i=0;i<str.length;i++){
+    var c=str.charCodeAt(i);
+    if(c<0x80)bytes.push(c);
+    else if(c<0x800){bytes.push(0xc0|(c>>6),0x80|(c&0x3f));}
+    else if(c>=0xd800&&c<=0xdbff&&i+1<str.length){
+      var c2=str.charCodeAt(++i);
+      var cp=0x10000+((c-0xd800)<<10)+(c2-0xdc00);
+      bytes.push(0xf0|(cp>>18),0x80|((cp>>12)&0x3f),0x80|((cp>>6)&0x3f),0x80|(cp&0x3f));
+    }else bytes.push(0xe0|(c>>12),0x80|((c>>6)&0x3f),0x80|(c&0x3f));
+  }
+  return bytes;
+}
+function sha256(message){
+  function rotr(x,n){return (x>>>n)|(x<<(32-n));}
+  var bytes=utf8Bytes(String(message));
+  var bitLen=bytes.length*8;
+  bytes.push(0x80);
+  while(bytes.length%64!==56)bytes.push(0);
+  /* 64-bit length (high word assumed 0 for our sizes) */
+  bytes.push(0,0,0,0,(bitLen>>>24)&0xff,(bitLen>>>16)&0xff,(bitLen>>>8)&0xff,bitLen&0xff);
+  var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var w=new Array(64);
+  for(var chunk=0;chunk<bytes.length;chunk+=64){
+    var t;
+    for(t=0;t<16;t++){
+      w[t]=(bytes[chunk+t*4]<<24)|(bytes[chunk+t*4+1]<<16)|(bytes[chunk+t*4+2]<<8)|bytes[chunk+t*4+3];
+    }
+    for(t=16;t<64;t++){
+      var s0=rotr(w[t-15],7)^rotr(w[t-15],18)^(w[t-15]>>>3);
+      var s1=rotr(w[t-2],17)^rotr(w[t-2],19)^(w[t-2]>>>10);
+      w[t]=(w[t-16]+s0+w[t-7]+s1)|0;
+    }
+    var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(t=0;t<64;t++){
+      var S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
+      var ch=(e&f)^(~e&g);
+      var temp1=(h+S1+ch+SHA256_K[t]+w[t])|0;
+      var S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
+      var maj=(a&b)^(a&c)^(b&c);
+      var temp2=(S0+maj)|0;
+      h=g;g=f;f=e;e=(d+temp1)|0;d=c;c=b;b=a;a=(temp1+temp2)|0;
+    }
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+  }
+  return H.map(function(x){return ("00000000"+(x>>>0).toString(16)).slice(-8);}).join("");
+}
+
+/* ================= Proof-of-work core ================= */
+function leadingZeroHex(hash){
+  var n=0;while(n<hash.length&&hash[n]==="0")n++;return n;
+}
+function leadingZeroBits(hash){
+  var bits=0;
+  for(var i=0;i<hash.length;i++){
+    var v=parseInt(hash[i],16);
+    if(v===0){bits+=4;continue;}
+    bits+=Math.clz32(v)-28; /* leading zeros within the nibble */
+    break;
+  }
+  return bits;
+}
+function hashMeetsDifficulty(hash,hexZeros){return leadingZeroHex(hash)>=hexZeros;}
+function expectedAttempts(hexZeros){return Math.pow(16,hexZeros);}
+function blockString(b){
+  return [b.index,b.prevHash,b.timestamp,b.data,b.nonce].join("|");
+}
+function computeHash(b){return sha256(blockString(b));}
+function makeBlock(index,prevHash,data,timestamp,difficulty){
+  return{index:index,prevHash:prevHash,data:data,
+    timestamp:timestamp==null?Date.now():timestamp,
+    nonce:0,difficulty:difficulty||3,hash:""};
+}
+function mineBlockSync(block,hexZeros,maxAttempts){
+  maxAttempts=maxAttempts||Infinity;
+  var attempts=0;
+  while(attempts<maxAttempts){
+    block.nonce=attempts;
+    block.hash=computeHash(block);
+    attempts++;
+    if(hashMeetsDifficulty(block.hash,hexZeros)){
+      block.difficulty=hexZeros;
+      return{found:true,nonce:block.nonce,hash:block.hash,attempts:attempts};
+    }
+  }
+  return{found:false,nonce:block.nonce,hash:block.hash,attempts:attempts};
+}
+function validateChain(chain){
+  var results=[],valid=true;
+  for(var i=0;i<chain.length;i++){
+    var b=chain[i],errors=[];
+    if(b.index!==i)errors.push("index 不連續");
+    if(i===0){if(b.prevHash!=="0".repeat(64))errors.push("創世區塊 prevHash 應為全 0");}
+    else if(b.prevHash!==chain[i-1].hash)errors.push("prevHash 與前一區塊 hash 不符");
+    if(computeHash(b)!==b.hash)errors.push("hash 與內容不符（可能被竄改）");
+    if(!hashMeetsDifficulty(b.hash,b.difficulty))errors.push("未達難度 "+b.difficulty+" 個 0");
+    if(errors.length)valid=false;
+    results.push({index:i,valid:errors.length===0,errors:errors});
+  }
+  return{valid:valid,results:results};
+}
+function adjustDifficulty(currentBits,targetSeconds,actualSeconds){
+  if(!(targetSeconds>0)||!(actualSeconds>0))return currentBits;
+  var delta=Math.log2(targetSeconds/actualSeconds);
+  delta=Math.max(-2,Math.min(2,delta));
+  return Math.max(1,Math.round(currentBits+delta));
+}
+/* nonce race: two miners scanning disjoint nonce ranges */
+function createRace(blockTemplate,hexZeros){
+  var you=Object.assign({},blockTemplate),opp=Object.assign({},blockTemplate);
+  var state={done:false,winner:null,youAttempts:0,oppAttempts:0,
+    youHash:"",oppHash:"",youNonce:0,oppNonce:0};
+  function tryRange(block,start,count){
+    var h="";
+    for(var i=0;i<count;i++){
+      block.nonce=start+i;
+      h=computeHash(block);
+      if(hashMeetsDifficulty(h,hexZeros))
+        return{found:true,nonce:block.nonce,hash:h,tried:i+1};
+    }
+    return{found:false,nonce:start+Math.max(0,count-1),hash:h,tried:count};
+  }
+  state.step=function(youCount,oppCount){
+    if(state.done)return state;
+    var r=tryRange(you,state.youAttempts,youCount);
+    state.youAttempts+=r.tried;state.youNonce=r.nonce;state.youHash=r.hash;
+    if(r.found){state.done=true;state.winner="you";return state;}
+    var o=tryRange(opp,100000000+state.oppAttempts,oppCount);
+    state.oppAttempts+=o.tried;state.oppNonce=o.nonce;state.oppHash=o.hash;
+    if(o.found){state.done=true;state.winner="opp";}
+    return state;
+  };
+  return state;
+}
+
+/* ================= UI ================= */
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var GENESIS_PREV="0".repeat(64);
+var chain=[];
+(function initChain(){
+  var g=makeBlock(0,GENESIS_PREV,"創世區塊 Genesis",1700000000000,2);
+  mineBlockSync(g,2);
+  var b1=makeBlock(1,g.hash,"Bob → Carol：1 枚金幣",1700000600000,2);
+  mineBlockSync(b1,2);
+  chain=[g,b1];
+})();
+var mining=null; /* {block,attempts,start,stopped} */
+
+function fmtHash(h,zeros){
+  var z=0;while(z<h.length&&h[z]==="0")z++;
+  return '<span class="zeros">'+esc(h.slice(0,z))+'</span>'+esc(h.slice(z))+
+    ' <span style="color:var(--muted)">（開頭 '+z+' 個 0 / '+leadingZeroBits(h)+' bits）</span>';
+}
+function shortHash(h){return h?h.slice(0,16)+"…"+h.slice(-6):"（無）";}
+function renderChain(){
+  var v=validateChain(chain);
+  var html=chain.map(function(b,i){
+    var r=v.results[i];
+    return (i?'<div class="link" aria-hidden="true">⇐</div>':"")+
+    '<article class="block '+(r.valid?"valid":"invalid")+'">'+
+      "<h3>區塊 #"+b.index+' <span class="badge '+(r.valid?"ok":"bad")+'">'+(r.valid?"有效 ✓":"無效 ✗")+"</span></h3>"+
+      '<div class="fld">資料</div><div class="val">'+esc(b.data)+"</div>"+
+      '<div class="fld">時間戳</div><div class="val mono">'+new Date(b.timestamp).toLocaleString("zh-TW")+"</div>"+
+      '<div class="fld">nonce / 難度</div><div class="val mono">'+b.nonce+" / "+b.difficulty+" 個 0</div>"+
+      '<div class="fld">prevHash</div><div class="val mono" title="'+esc(b.prevHash)+'">'+shortHash(b.prevHash)+"</div>"+
+      '<div class="fld">hash</div><div class="val mono" title="'+esc(b.hash)+'">'+shortHash(b.hash)+"</div>"+
+      (r.valid?"":'<div class="fld" style="color:var(--bad)">'+r.errors.map(esc).join("；")+"</div>")+
+      '<button type="button" data-tamper="'+i+'">😈 竄改資料</button> '+
+      '<button type="button" data-remine="'+i+'">⛏️ 重新挖此塊</button>'+
+    "</article>";
+  }).join("");
+  $("chainView").innerHTML=html;
+  var badge=$("chainBadge");
+  badge.textContent=v.valid?"鏈有效 ✓（"+chain.length+" 塊）":"鏈已損壞 ✗";
+  badge.className="badge "+(v.valid?"ok":"bad");
+  return v;
+}
+function difficulty(){return parseInt($("diff").value,10);}
+function syncDiffUI(){
+  var d=difficulty();
+  $("diffVal").textContent=d;
+  $("diffBits").textContent=d*4;
+  $("expectBadge").textContent="預期約 "+expectedAttempts(d).toLocaleString()+" 次嘗試";
+}
+function say(m){$("msg").textContent=m||"";}
+
+function startMining(){
+  if(mining)return;
+  var d=difficulty();
+  var prev=chain[chain.length-1];
+  var block=makeBlock(chain.length,prev.hash,$("txInput").value||"（空交易）",Date.now(),d);
+  mining={block:block,attempts:0,start:performance.now(),stopped:false};
+  $("mineBtn").disabled=true;$("stopBtn").disabled=false;
+  $("mineStatus").textContent="挖礦中…目標開頭 "+d+" 個 0";
+  say("");
+  (function chunk(){
+    if(!mining||mining.stopped)return;
+    var t0=performance.now(),CHUNK=3000,found=false;
+    for(var i=0;i<CHUNK;i++){
+      block.nonce=mining.attempts;
+      block.hash=computeHash(block);
+      mining.attempts++;
+      if(hashMeetsDifficulty(block.hash,d)){found=true;break;}
+    }
+    var elapsed=(performance.now()-mining.start)/1000;
+    $("liveHash").innerHTML=fmtHash(block.hash,d);
+    $("stNonce").textContent=block.nonce.toLocaleString();
+    $("stAttempts").textContent=mining.attempts.toLocaleString();
+    $("stRate").textContent=elapsed>0?Math.round(mining.attempts/elapsed).toLocaleString():"–";
+    $("stElapsed").textContent=elapsed.toFixed(1)+"s";
+    if(found){
+      chain.push(block);
+      $("mineStatus").textContent="🎉 挖到了！nonce="+block.nonce+"，共 "+mining.attempts.toLocaleString()+" 次嘗試、"+elapsed.toFixed(2)+" 秒。";
+      mining=null;
+      $("mineBtn").disabled=false;$("stopBtn").disabled=true;
+      renderChain();
+      return;
+    }
+    if(performance.now()-t0<50)setTimeout(chunk,0);
+    else setTimeout(chunk,0);
+  })();
+}
+function stopMining(){
+  if(!mining)return;
+  mining.stopped=true;mining=null;
+  $("mineBtn").disabled=false;$("stopBtn").disabled=true;
+  $("mineStatus").textContent="已停止挖礦（區塊未加入鏈）。";
+}
+function tamper(i){
+  var b=chain[i];
+  b.data=b.data+"（竄改：金額改成 9999）";
+  renderChain();
+  say("區塊 #"+i+" 資料已被竄改但 hash 沒變——驗證立刻抓到。若重新挖此塊掩蓋，下一塊的 prevHash 又會接不上。");
+}
+function remine(i){
+  var b=chain[i];
+  if(i>0)b.prevHash=chain[i-1].hash;
+  var r=mineBlockSync(b,b.difficulty);
+  renderChain();
+  say("區塊 #"+i+" 已重新挖礦（nonce="+r.nonce+"，"+r.attempts+" 次嘗試）。注意：它的 hash 變了，下一塊的 prevHash 仍指向舊 hash，還需要逐塊往後重挖才能修復整條鏈。");
+}
+
+/* race */
+var raceTimer=null;
+function startRace(){
+  if(raceTimer)return;
+  var d=Math.min(4,difficulty());
+  var tpl=makeBlock(chain.length,chain[chain.length-1].hash,"競賽區塊 Race",Date.now(),d);
+  var race=createRace(tpl,d);
+  $("raceBtn").disabled=true;
+  $("racerYou").classList.remove("winner");$("racerOpp").classList.remove("winner");
+  $("youBadge").textContent="挖礦中…";$("oppBadge").textContent="挖礦中…";
+  $("raceStatus").textContent="競賽進行中（難度 "+d+" 個 0，預期約 "+expectedAttempts(d).toLocaleString()+" 次）…";
+  var expected=expectedAttempts(d);
+  raceTimer=setInterval(function(){
+    var youChunk=2500;
+    var oppChunk=1400+Math.floor(Math.random()*2200); /* 阿礦算力浮動 */
+    var s=race.step(youChunk,oppChunk);
+    $("youHash").textContent="nonce "+s.youNonce.toLocaleString()+" · "+shortHash(s.youHash);
+    $("oppHash").textContent="nonce "+s.oppNonce.toLocaleString()+" · "+shortHash(s.oppHash);
+    $("youAttempts").textContent=s.youAttempts.toLocaleString();
+    $("oppAttempts").textContent=s.oppAttempts.toLocaleString();
+    $("youBar").style.width=Math.min(100,s.youAttempts/expected*100)+"%";
+    $("oppBar").style.width=Math.min(100,s.oppAttempts/expected*100)+"%";
+    if(s.done){
+      clearInterval(raceTimer);raceTimer=null;
+      $("raceBtn").disabled=false;
+      if(s.winner==="you"){
+        $("racerYou").classList.add("winner");
+        $("youBadge").textContent="🏆 獲勝";$("oppBadge").textContent="落敗";
+        $("raceStatus").textContent="🎉 你贏了！nonce="+s.youNonce+" 的雜湊 "+s.youHash.slice(0,20)+"… 達到難度。";
+      }else{
+        $("racerOpp").classList.add("winner");
+        $("oppBadge").textContent="🏆 獲勝";$("youBadge").textContent="落敗";
+        $("raceStatus").textContent="🤖 阿礦先挖到了（nonce="+s.oppNonce+"）。這就是算力競賽：誰先找到，誰的區塊被全網接受。";
+      }
+    }
+  },60);
+}
+
+$("mineBtn").addEventListener("click",startMining);
+$("stopBtn").addEventListener("click",stopMining);
+$("diff").addEventListener("input",syncDiffUI);
+$("validateBtn").addEventListener("click",function(){
+  var v=renderChain();
+  say(v.valid?"驗證通過：每塊 hash、prevHash 連結與難度都正確。":"驗證失敗：請看紅色區塊的錯誤原因。");
+});
+$("chainView").addEventListener("click",function(e){
+  var t=e.target.closest?e.target.closest("[data-tamper],[data-remine]"):null;
+  if(!t)return;
+  if(t.hasAttribute("data-tamper"))tamper(parseInt(t.getAttribute("data-tamper"),10));
+  else remine(parseInt(t.getAttribute("data-remine"),10));
+});
+$("raceBtn").addEventListener("click",startRace);
+$("adjBtn").addEventListener("click",function(){
+  var bits=parseFloat($("adjBits").value),target=parseFloat($("adjTarget").value),actual=parseFloat($("adjActual").value);
+  if(!isFinite(bits)||!isFinite(target)||!isFinite(actual)||target<=0||actual<=0){
+    $("adjOut").textContent="請輸入正數。";return;
+  }
+  var nb=adjustDifficulty(bits,target,actual);
+  $("adjOut").innerHTML="出塊速度是目標的 <strong>"+(target/actual).toFixed(2)+"×</strong>，難度由 "+bits+
+    " bits 調整為 <strong>"+nb+" bits</strong>（預期嘗試次數約 "+Math.pow(2,nb).toLocaleString()+" 次）。";
+});
+function syncSha(){$("shaOut").innerHTML=fmtHash(sha256($("shaInput").value),0);}
+$("shaInput").addEventListener("input",syncSha);
+
+syncDiffUI();renderChain();syncSha();
+
+window.__app={
+  sha256:sha256,utf8Bytes:utf8Bytes,
+  leadingZeroHex:leadingZeroHex,leadingZeroBits:leadingZeroBits,
+  hashMeetsDifficulty:hashMeetsDifficulty,expectedAttempts:expectedAttempts,
+  blockString:blockString,computeHash:computeHash,makeBlock:makeBlock,
+  mineBlockSync:mineBlockSync,validateChain:validateChain,
+  adjustDifficulty:adjustDifficulty,createRace:createRace,
+  getChain:function(){return chain;},
+  tamper:tamper,remine:remine,renderChain:renderChain,GENESIS_PREV:GENESIS_PREV
+};
+</script>
+</body>
+</html>
